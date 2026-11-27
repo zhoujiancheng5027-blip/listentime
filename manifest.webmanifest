@@ -1,0 +1,16 @@
+{
+  "name": "ListenTime · 耳机听歌时长",
+  "short_name": "ListenTime",
+  "description": "导入 Apple 健康导出包，看每副耳机每天听了多久。纯本地解析，文件不上传。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0d14",
+  "theme_color": "#0b0d14",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

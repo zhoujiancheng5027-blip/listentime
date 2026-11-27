@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ListenTime · 耳机听歌时长分析</title>
+<meta name="description" content="导入 Apple 健康导出的 export.zip，在浏览器本地统计每副耳机每天听了多久。文件不上传，纯本地解析。">
+<meta name="theme-color" content="#0b0d14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ListenTime">
+<meta name="format-detection" content="telephone=no">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236c8cff'/%3E%3Cpath d='M10 20V12m4 8V9m4 11v-6m4 6v-9' stroke='%230b0d14' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="glow" aria-hidden="true"></div>
+
+<header class="hero">
+  <div class="logo" aria-hidden="true">
+    <svg viewBox="0 0 32 32" width="34" height="34">
+      <rect width="32" height="32" rx="9" fill="url(#lg)"/>
+      <path d="M10 20V13m4 7V9.5m4 10.5v-6m4 6V12" stroke="#0b0d14" stroke-width="2.4" stroke-linecap="round"/>
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="32" y2="32">
+        <stop offset="0" stop-color="#8ea2ff"/><stop offset="1" stop-color="#c77dff"/>
+      </linearGradient></defs>
+    </svg>
+  </div>
+  <h1>ListenTime</h1>
+  <p class="sub">把 iPhone「健康」导出的数据，变成你每副耳机每天听歌多久的柱状图</p>
+  <p class="badge-row">
+    <span class="badge">纯本地解析</span>
+    <span class="badge">文件不上传</span>
+    <span class="badge">支持 GB 级导出包</span>
+  </p>
+</header>
+
+<main>
+  <!-- ================= 上传 ================= -->
+  <section class="card" id="uploadCard">
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="选择或拖入健康数据文件">
+      <svg class="drop-icon" viewBox="0 0 48 48" width="46" height="46" aria-hidden="true">
+        <path d="M24 32V12m0 0-7 7m7-7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <path d="M10 30v4a4 4 0 0 0 4 4h20a4 4 0 0 0 4-4v-4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+      </svg>
+      <p class="drop-title">把 <code>export.zip</code> 拖到这里</p>
+      <p class="drop-sub">或者 <button type="button" class="link" id="pickBtn">选择文件</button>（也支持未压缩的 <code>export.xml</code>）</p>
+      <p class="drop-note">解析全部在你的浏览器里完成，文件不会被上传</p>
+    </div>
+    <input type="file" id="file" accept=".zip,.xml,application/zip,text/xml" hidden>
+
+    <div class="progress-box" id="progressBox" hidden>
+      <div class="progress-head">
+        <span id="progressLabel">正在读取…</span>
+        <span id="progressPct">0%</span>
+      </div>
+      <div class="progress-track"><i id="progressBar"></i></div>
+      <p class="progress-note" id="progressNote">大文件（1~3 GB）可能需要一两分钟，请不要关闭页面</p>
+    </div>
+
+    <div class="error" id="errorBox" hidden></div>
+  </section>
+
+  <!-- ================= 结果 ================= -->
+  <section id="result" hidden>
+
+    <div class="banner" id="demoBanner" hidden>
+      这是<b>示例数据</b>（虚构的 140 天记录），用来预览报告长什么样。
+      <button type="button" class="link" id="demoExit">导入我自己的数据 →</button>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <section class="card chart-card">
+      <div class="chart-head">
+        <div class="chart-title">
+          <h2>每天听歌时长</h2>
+          <p id="chartSubtitle">—</p>
+        </div>
+        <div class="ranges" id="ranges" role="group" aria-label="时间范围">
+          <button type="button" class="range" data-range="7">7 天</button>
+          <button type="button" class="range is-on" data-range="30">30 天</button>
+          <button type="button" class="range" data-range="90">90 天</button>
+          <button type="button" class="range" data-range="365">1 年</button>
+          <button type="button" class="range" data-range="all">全部</button>
+        </div>
+      </div>
+
+      <div class="devices" id="devices" role="group" aria-label="设备筛选"></div>
+
+      <div class="chart-wrap" id="chartWrap">
+        <svg id="chart" class="chart" viewBox="0 0 900 340"></svg>
+        <div class="tooltip" id="tooltip" hidden></div>
+      </div>
+
+      <div class="chart-foot">
+        <div class="chart-legend" id="chartLegend"></div>
+        <button type="button" class="btn" id="exportBtn">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8m0 0L5 7m3 3 3-3M3 12v1.5A1.5 1.5 0 0 0 4.5 15h7A1.5 1.5 0 0 0 13 13.5V12" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          导出图片
+        </button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>最近 7 天明细</h2></div>
+      <div class="table-wrap">
+        <table class="tbl" id="recentTable">
+          <thead><tr><th>日期</th><th>时长</th><th>占日均</th><th>当天用过的设备</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card advice" id="adviceCard">
+      <div class="advice-head">
+        <div>
+          <h2>这周听得怎么样</h2>
+          <p class="advice-range" id="adviceRange">—</p>
+        </div>
+        <span class="level" id="adviceLevel">—</span>
+      </div>
+
+      <div class="advice-nums" id="adviceNums"></div>
+
+      <div class="dose">
+        <div class="dose-head">
+          <span id="doseLabel">本周用量</span>
+          <span id="dosePct" class="dose-pct">—</span>
+        </div>
+        <div class="dose-bar"><i id="doseFill"></i></div>
+        <p class="dose-note" id="doseNote"></p>
+      </div>
+
+      <ul class="tips" id="adviceTips"></ul>
+
+      <p class="advice-src">
+        参考 WHO「安全聆听」建议：音量 80 dB 以下每周不超过 40 小时，音量每高 3 dB，可安全聆听的时间约减半；
+        以及常用的 60-60 原则（音量不超过 60%、每次不超过 60 分钟）。
+        这里的时长与音量都来自系统估算，仅供参考，不构成医疗建议。
+      </p>
+    </section>
+
+    <button type="button" class="btn btn-ghost" id="againBtn">换一个文件重新分析</button>
+  </section>
+
+  <!-- ================= 帮助 ================= -->
+  <section class="card help">
+    <h2>怎么拿到这个文件？</h2>
+    <ol class="steps">
+      <li>打开 iPhone 上的<b>「健康」</b>App，点右上角<b>头像</b>。</li>
+      <li>滑到最底部，点<b>「导出所有健康数据」</b>，等它生成完（可能要几分钟）。</li>
+      <li>在「文件」App 里找到 <code>export.zip</code>，回到这里拖进来。</li>
+    </ol>
+    <details class="caveats">
+      <summary>数据不准 / 我的耳机没出现？先看这里</summary>
+      <ul>
+        <li><b>不是所有耳机都有记录。</b>iPhone 只对 AirPods、Beats、EarPods 和有认证的耳机做音量测量；很多第三方蓝牙耳机、音箱、车机可能一条记录都没有。</li>
+        <li><b>第三方设备要在系统里标好类型</b>：设置 → 蓝牙 → 设备旁的 ⓘ → 设备类型 → 选「耳机」，测量才比较准。</li>
+        <li><b>这不是精确的播放时长。</b>它统计的是「系统做过耳机音量测量的时间段」，通常比播放器里的实际时长略多或略少几分钟。</li>
+        <li><b>改名会被当成两副耳机。</b>同一副耳机改过名字，会分成两个设备显示。</li>
+        <li>健康数据属于敏感个人信息，所以这个工具全程本地解析，没有任何上传。</li>
+      </ul>
+    </details>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>ListenTime · 数据来源：Apple 健康「耳机音频音量」记录 · 全部解析在本地完成</p>
+  <p><button type="button" class="link foot-link" id="demoBtn">没有数据？先看看示例报告 →</button></p>
+</footer>
+
+<script src="assets/vendor/fflate.js"></script>
+<script src="assets/zip-reader.js"></script>
+<script src="assets/health-parser.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
